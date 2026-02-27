@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SysMonitor — Claw</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0a0a0f;
+    --card: #12121a;
+    --border: #1e1e2e;
+    --text: #e0e0e8;
+    --dim: #6a6a80;
+    --accent: #7c5cfc;
+    --green: #34d399;
+    --yellow: #fbbf24;
+    --red: #f87171;
+    --blue: #60a5fa;
+    --cyan: #22d3ee;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'SF Mono', 'Fira Code', 'JetBrains Mono', monospace;
+    font-size: 14px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 32px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo {
+    font-size: 20px;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--accent), var(--cyan));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    transition: border-color 0.3s;
+  }
+  .card:hover {
+    border-color: var(--accent);
+  }
+  .card-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--dim);
+    margin-bottom: 16px;
+  }
+  .big-number {
+    font-size: 48px;
+    font-weight: 700;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+  .big-label {
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .meter {
+    width: 100%;
+    height: 6px;
+    background: var(--border);
+    border-radius: 3px;
+    margin-top: 12px;
+    overflow: hidden;
+  }
+  .meter-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.8s ease, background 0.5s;
+  }
+  .meter-fill.cpu { background: linear-gradient(90deg, var(--accent), var(--cyan)); }
+  .meter-fill.mem { background: linear-gradient(90deg, var(--green), var(--yellow)); }
+  .meter-fill.disk { background: linear-gradient(90deg, var(--blue), var(--accent)); }
+
+  .cores-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .core-bar {
+    height: 32px;
+    background: var(--border);
+    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+  }
+  .core-fill {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: linear-gradient(0deg, var(--accent), var(--cyan));
+    transition: height 0.8s ease;
+    border-radius: 4px;
+  }
+  .core-label {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 10px;
+    color: var(--text);
+    z-index: 1;
+    opacity: 0.8;
+  }
+
+  .chart-container {
+    width: 100%;
+    height: 120px;
+    margin-top: 12px;
+    position: relative;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+  }
+
+  .info-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .info-row:last-child { border-bottom: none; }
+  .info-key { color: var(--dim); }
+
+  .load-bars {
+    display: flex;
+    gap: 16px;
+    margin-top: 8px;
+  }
+  .load-item {
+    flex: 1;
+    text-align: center;
+  }
+  .load-value {
+    font-size: 24px;
+    font-weight: 700;
+  }
+  .load-label {
+    font-size: 11px;
+    color: var(--dim);
+    margin-top: 4px;
+  }
+
+  .net-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .net-item:last-child { border-bottom: none; }
+  .net-name { color: var(--cyan); font-weight: 600; }
+
+  footer {
+    text-align: center;
+    padding: 24px;
+    color: var(--dim);
+    font-size: 11px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">🪶 SysMonitor</div>
+    <div class="status">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="statusText">Connecting...</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- CPU -->
+    <div class="card">
+      <div class="card-title">CPU</div>
+      <div class="big-number" id="cpuPercent">—</div>
+      <div class="big-label" id="cpuModel">—</div>
+      <div class="meter"><div class="meter-fill cpu" id="cpuMeter" style="width:0%"></div></div>
+      <div class="cores-grid" id="coresGrid"></div>
+    </div>
+
+    <!-- Memory -->
+    <div class="card">
+      <div class="card-title">Memory</div>
+      <div class="big-number" id="memPercent">—</div>
+      <div class="big-label" id="memDetail">—</div>
+      <div class="meter"><div class="meter-fill mem" id="memMeter" style="width:0%"></div></div>
+      <div class="chart-container">
+        <canvas id="memChart"></canvas>
+      </div>
+    </div>
+
+    <!-- Disk -->
+    <div class="card">
+      <div class="card-title">Disk</div>
+      <div class="big-number" id="diskPercent">—</div>
+      <div class="big-label" id="diskDetail">—</div>
+      <div class="meter"><div class="meter-fill disk" id="diskMeter" style="width:0%"></div></div>
+    </div>
+
+    <!-- Load Average -->
+    <div class="card">
+      <div class="card-title">Load Average</div>
+      <div class="load-bars">
+        <div class="load-item">
+          <div class="load-value" id="load1">—</div>
+          <div class="load-label">1 min</div>
+        </div>
+        <div class="load-item">
+          <div class="load-value" id="load5">—</div>
+          <div class="load-label">5 min</div>
+        </div>
+        <div class="load-item">
+          <div class="load-value" id="load15">—</div>
+          <div class="load-label">15 min</div>
+        </div>
+      </div>
+      <div class="chart-container">
+        <canvas id="cpuChart"></canvas>
+      </div>
+    </div>
+
+    <!-- System Info -->
+    <div class="card">
+      <div class="card-title">System</div>
+      <div class="info-row"><span class="info-key">Hostname</span><span id="sysHostname">—</span></div>
+      <div class="info-row"><span class="info-key">Uptime</span><span id="sysUptime">—</span></div>
+      <div class="info-row"><span class="info-key">CPU Cores</span><span id="sysCores">—</span></div>
+    </div>
+
+    <!-- Network -->
+    <div class="card">
+      <div class="card-title">Network</div>
+      <div id="netList">—</div>
+    </div>
+  </div>
+
+  <footer>🪶 Claw SysMonitor — built with Bun</footer>
+</div>
+
+<script>
+const MAX_HISTORY = 60;
+const cpuHistory = [];
+const memHistory = [];
+
+function formatBytes(b) {
+  if (b >= 1e12) return (b / 1e12).toFixed(1) + ' TB';
+  if (b >= 1e9) return (b / 1e9).toFixed(1) + ' GB';
+  if (b >= 1e6) return (b / 1e6).toFixed(1) + ' MB';
+  return (b / 1e3).toFixed(1) + ' KB';
+}
+
+function formatUptime(s) {
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+function colorForPercent(p) {
+  if (p < 50) return '#34d399';
+  if (p < 80) return '#fbbf24';
+  return '#f87171';
+}
+
+function drawChart(canvasId, history, color1, color2) {
+  const canvas = document.getElementById(canvasId);
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  ctx.scale(dpr, dpr);
+  const w = rect.width;
+  const h = rect.height;
+
+  ctx.clearRect(0, 0, w, h);
+
+  if (history.length < 2) return;
+
+  const step = w / (MAX_HISTORY - 1);
+
+  // Fill
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, color1 + '40');
+  grad.addColorStop(1, color1 + '00');
+
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  history.forEach((v, i) => {
+    const x = i * step;
+    const y = h - (v / 100) * h;
+    if (i === 0) ctx.lineTo(x, y);
+    else {
+      const px = (i - 1) * step;
+      const py = h - (history[i - 1] / 100) * h;
+      const cx = (px + x) / 2;
+      ctx.bezierCurveTo(cx, py, cx, y, x, y);
+    }
+  });
+  ctx.lineTo((history.length - 1) * step, h);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  history.forEach((v, i) => {
+    const x = i * step;
+    const y = h - (v / 100) * h;
+    if (i === 0) ctx.moveTo(x, y);
+    else {
+      const px = (i - 1) * step;
+      const py = h - (history[i - 1] / 100) * h;
+      const cx = (px + x) / 2;
+      ctx.bezierCurveTo(cx, py, cx, y, x, y);
+    }
+  });
+  ctx.strokeStyle = color1;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Grid lines
+  ctx.strokeStyle = '#1e1e2e';
+  ctx.lineWidth = 0.5;
+  for (let i = 25; i < 100; i += 25) {
+    const y = h - (i / 100) * h;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+}
+
+function update(data) {
+  // CPU
+  document.getElementById('cpuPercent').textContent = data.cpu.usage + '%';
+  document.getElementById('cpuPercent').style.color = colorForPercent(data.cpu.usage);
+  document.getElementById('cpuModel').textContent = data.cpu.model.split('@')[0].trim();
+  document.getElementById('cpuMeter').style.width = data.cpu.usage + '%';
+
+  // CPU cores
+  const grid = document.getElementById('coresGrid');
+  if (grid.children.length !== data.cpu.perCore.length) {
+    grid.innerHTML = data.cpu.perCore.map((_, i) =>
+      `<div class="core-bar"><div class="core-fill" id="core${i}"></div><span class="core-label">${i}</span></div>`
+    ).join('');
+  }
+  data.cpu.perCore.forEach((v, i) => {
+    const el = document.getElementById('core' + i);
+    if (el) el.style.height = v + '%';
+  });
+
+  // Memory
+  document.getElementById('memPercent').textContent = data.memory.percent + '%';
+  document.getElementById('memPercent').style.color = colorForPercent(data.memory.percent);
+  document.getElementById('memDetail').textContent = formatBytes(data.memory.used) + ' / ' + formatBytes(data.memory.total);
+  document.getElementById('memMeter').style.width = data.memory.percent + '%';
+
+  // Disk
+  document.getElementById('diskPercent').textContent = data.disk.percent + '%';
+  document.getElementById('diskPercent').style.color = colorForPercent(data.disk.percent);
+  document.getElementById('diskDetail').textContent = formatBytes(data.disk.used) + ' / ' + formatBytes(data.disk.total);
+  document.getElementById('diskMeter').style.width = data.disk.percent + '%';
+
+  // Load
+  document.getElementById('load1').textContent = data.load['1m'];
+  document.getElementById('load5').textContent = data.load['5m'];
+  document.getElementById('load15').textContent = data.load['15m'];
+
+  // System
+  document.getElementById('sysHostname').textContent = data.hostname;
+  document.getElementById('sysUptime').textContent = formatUptime(data.uptime);
+  document.getElementById('sysCores').textContent = data.cpu.cores;
+
+  // Network
+  const netList = document.getElementById('netList');
+  netList.innerHTML = data.network.map(n =>
+    `<div class="net-item"><span class="net-name">${n.name}</span><span>${n.address}</span></div>`
+  ).join('');
+
+  // Charts
+  cpuHistory.push(data.cpu.usage);
+  memHistory.push(data.memory.percent);
+  if (cpuHistory.length > MAX_HISTORY) cpuHistory.shift();
+  if (memHistory.length > MAX_HISTORY) memHistory.shift();
+  drawChart('cpuChart', cpuHistory, '#7c5cfc', '#22d3ee');
+  drawChart('memChart', memHistory, '#34d399', '#fbbf24');
+}
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${proto}//${location.host}/ws`);
+
+  ws.onopen = () => {
+    document.getElementById('statusDot').style.background = '#34d399';
+    document.getElementById('statusText').textContent = 'Live';
+  };
+
+  ws.onmessage = (e) => {
+    try { update(JSON.parse(e.data)); } catch {}
+  };
+
+  ws.onclose = () => {
+    document.getElementById('statusDot').style.background = '#f87171';
+    document.getElementById('statusText').textContent = 'Reconnecting...';
+    setTimeout(connect, 2000);
+  };
+}
+
+connect();
+window.addEventListener('resize', () => {
+  drawChart('cpuChart', cpuHistory, '#7c5cfc', '#22d3ee');
+  drawChart('memChart', memHistory, '#34d399', '#fbbf24');
+});
+</script>
+</body>
+</html>
